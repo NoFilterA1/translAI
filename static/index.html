@@ -1,0 +1,1145 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>translAI</title>
+<style>
+  /* ── PHANTOM THEME (monkeytype) ── */
+  :root {
+    --bg:           #000011;
+    --band-border:  #0d0d22;
+    --text:         #c0caf5;
+    --text-dim:     #414868;
+    --label-color:  #414868;
+    --accent:       #7aa2f7;
+    --accent2:      #bb9af7;
+    --accent3:      #7dcfff;
+    --red:          #f7768e;
+    --green:        #9ece6a;
+    --translating:  #565f89;
+  }
+
+  /* ── PHANTOM GLOW ANIMATIONS ── */
+  @keyframes phantom-glow {
+    0%   { text-shadow: 0 0 6px #7aa2f7, 0 0 12px #bb9af7; }
+    50%  { text-shadow: 0 0 9px #7dcfff, 0 0 18px #bb9af7; }
+    100% { text-shadow: 0 0 6px #7aa2f7, 0 0 12px #bb9af7; }
+  }
+
+  @keyframes phantom-bg {
+    0%   { background: #7aa2f7; }
+    50%  { background: #bb9af7; }
+    100% { background: #7aa2f7; }
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body {
+    height: 100dvh;
+    overflow: hidden;
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  }
+
+  /* ── BANDS ── */
+  #bands {
+    height: 100dvh;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .band {
+    flex: 1;
+    display: flex;
+    align-items: stretch;
+    border-bottom: 1px solid var(--band-border);
+    overflow: hidden;
+    position: relative;
+  }
+
+  .band:last-child { border-bottom: none; }
+
+  /* Language label column */
+  .band-label {
+    width: 52px;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 1px;
+    color: var(--label-color);
+    text-transform: uppercase;
+    border-right: 1px solid var(--band-border);
+    user-select: none;
+  }
+
+  /* Text area inside band */
+  .band-content {
+    flex: 1;
+    padding: 0 32px;
+    display: flex;
+    align-items: center;
+    overflow: hidden;
+  }
+
+  /* Shared text style */
+  .band-text {
+    width: 100%;
+    font-size: var(--band-font-size, 24px);
+    line-height: 1.35;
+    color: var(--text);
+    word-break: break-word;
+    overflow-wrap: break-word;
+    /* max 3 lines */
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .band-text.dimmed { color: var(--translating); }
+
+  /* Input band */
+  #input-band { background: #00000f; }
+  #input-band .band-label { color: var(--accent); }
+
+  /* Translation bands: glow on text */
+  .band.tr-band .band-text {
+    animation: phantom-glow 4s ease-in-out infinite;
+  }
+  .band.tr-band .band-text.dimmed {
+    animation: none;
+    color: var(--translating);
+    text-shadow: none;
+  }
+
+  /* Label colors per language */
+  #band-nl .band-label { color: #ff9e64; }
+  #band-en .band-label { color: var(--accent2); }
+  #band-de .band-label { color: #9ece6a; }
+  #band-fr .band-label { color: #f7768e; }
+  #band-es .band-label { color: #e0af68; }
+  #band-pl .band-label { color: var(--accent3); }
+  #band-it .band-label { color: #73daca; }
+
+  textarea#user-input {
+    width: 100%;
+    background: transparent;
+    border: none;
+    outline: none;
+    resize: none;
+    color: var(--text);
+    font-family: inherit;
+    font-size: var(--band-font-size, 24px);
+    line-height: 1.35;
+    caret-color: var(--accent2);
+    align-self: center;
+    max-height: 100%;
+    overflow-y: auto;
+  }
+
+  textarea#user-input::placeholder {
+    color: #1a1a30;
+  }
+
+  /* ── STATUS DOT (tiny, top-right corner) ── */
+  #status-dot {
+    position: fixed;
+    top: 10px;
+    right: 56px;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--red);
+    z-index: 100;
+  }
+  #status-dot.ok { background: var(--green); }
+
+  /* ── FLOATING CONTROLS (bottom-right) ── */
+  #controls {
+    position: fixed;
+    bottom: 16px;
+    right: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    z-index: 200;
+  }
+
+  .ctrl-btn {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    border: 1px solid #1a1a35;
+    background: #05051a;
+    color: var(--text-dim);
+    cursor: pointer;
+    font-size: 16px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.15s;
+  }
+  .ctrl-btn:hover { border-color: var(--accent); color: var(--text); animation: phantom-glow 3s infinite; }
+  .ctrl-btn.active { border-color: var(--accent); color: var(--accent); }
+  .ctrl-btn.recording {
+    border-color: var(--red);
+    color: var(--red);
+    animation: pulse 1.2s ease-in-out infinite;
+  }
+
+  @keyframes pulse {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(239,68,68,0.3); }
+    50%       { box-shadow: 0 0 0 7px rgba(239,68,68,0); }
+  }
+
+  /* ── OVERLAYS ── */
+  .overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,17,0.88);
+    z-index: 300;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    backdrop-filter: blur(6px);
+  }
+  .overlay.hidden { display: none; }
+
+  .overlay-panel {
+    background: #05051a;
+    border: 1px solid #1a1a3a;
+    border-radius: 16px;
+    padding: 24px;
+    width: min(480px, 92vw);
+    max-height: 80vh;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .overlay-title {
+    font-size: 15px;
+    font-weight: 600;
+    color: #ccc;
+  }
+
+  .close-btn {
+    position: absolute;
+    top: 16px;
+    right: 16px;
+    background: none;
+    border: none;
+    color: #666;
+    cursor: pointer;
+    font-size: 20px;
+    line-height: 1;
+  }
+  .close-btn:hover { color: #ccc; }
+
+  /* ── LANG TOGGLES (in settings) ── */
+  .lang-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .lang-toggle-btn {
+    padding: 6px 12px;
+    border-radius: 8px;
+    border: 1px solid #2a2a2a;
+    background: transparent;
+    color: #888;
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 500;
+    transition: all 0.15s;
+  }
+  .lang-toggle-btn.on {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+  }
+
+  /* ── SPEECH OVERLAY ── */
+  #speech-overlay .overlay-panel {
+    width: min(520px, 92vw);
+  }
+
+  .speech-controls {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+
+  select.speech-lang-sel {
+    flex: 1;
+    background: #1a1a1a;
+    border: 1px solid #2a2a2a;
+    border-radius: 8px;
+    color: #ccc;
+    font-size: 13px;
+    padding: 8px 10px;
+    outline: none;
+    font-family: inherit;
+  }
+
+  .big-mic-btn {
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
+    border: 2px solid #2a2a2a;
+    background: #1a1a1a;
+    color: #888;
+    cursor: pointer;
+    font-size: 22px;
+    flex-shrink: 0;
+    transition: all 0.15s;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .big-mic-btn.recording {
+    border-color: var(--red);
+    color: var(--red);
+    animation: pulse 1.2s ease-in-out infinite;
+  }
+
+  .transcript-box {
+    background: #1a1a1a;
+    border: 1px solid #222;
+    border-radius: 10px;
+    padding: 12px 14px;
+    min-height: 70px;
+    font-size: 14px;
+    line-height: 1.5;
+    color: #aaa;
+    word-break: break-word;
+  }
+  .transcript-box.active { color: var(--text); border-color: #333; }
+
+  .interim { opacity: 0.5; font-style: italic; }
+
+  .summary-box {
+    background: #0d1a0d;
+    border: 1px solid #1a2e1a;
+    border-radius: 10px;
+    padding: 12px 14px;
+    font-size: 14px;
+    line-height: 1.5;
+    color: var(--text);
+    display: none;
+    word-break: break-word;
+  }
+  .summary-box.visible { display: block; }
+
+  .summary-label {
+    font-size: 10px;
+    font-weight: 700;
+    color: var(--green);
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+
+  .action-row {
+    display: flex;
+    gap: 8px;
+  }
+
+  .btn {
+    padding: 8px 16px;
+    border-radius: 8px;
+    border: none;
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 500;
+    font-family: inherit;
+    transition: all 0.15s;
+  }
+  .btn-primary { background: var(--accent); color: #fff; }
+  .btn-primary:hover { background: #2563eb; }
+  .btn-primary:disabled { opacity: 0.35; cursor: default; }
+  .btn-ghost { background: #1e1e1e; color: #aaa; border: 1px solid #2a2a2a; }
+  .btn-ghost:hover { border-color: #444; color: #ccc; }
+  .btn-danger { background: #1a0a0a; color: var(--red); border: 1px solid #3a1a1a; }
+
+  /* ── HISTORY OVERLAY ── */
+  .hist-item {
+    border-bottom: 1px solid #1e1e1e;
+    padding: 12px 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .hist-item:last-child { border-bottom: none; }
+
+  .hist-who {
+    font-size: 10px;
+    font-weight: 700;
+    color: #555;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+
+  .hist-original { font-size: 14px; color: var(--text); }
+
+  .hist-tr {
+    font-size: 13px;
+    color: #888;
+    display: flex;
+    gap: 8px;
+  }
+
+  .hist-badge {
+    font-size: 9px;
+    font-weight: 700;
+    background: #222;
+    color: #666;
+    padding: 1px 4px;
+    border-radius: 3px;
+    text-transform: uppercase;
+    flex-shrink: 0;
+  }
+
+  .hist-time { font-size: 10px; color: #333; }
+
+  /* ── ENTER HINT (bottom-left, barely visible) ── */
+  #enter-hint {
+    position: fixed;
+    bottom: 14px;
+    left: 20px;
+    font-size: 11px;
+    color: #0d0d22;
+    user-select: none;
+    z-index: 100;
+    pointer-events: none;
+    transition: color 0.3s;
+  }
+  #enter-hint.visible { color: var(--text-dim); }
+
+  /* ── SPINNER ── */
+  /* Spinner — phantom colors */
+  .spin {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    border: 1.5px solid var(--text-dim);
+    border-top-color: var(--accent2);
+    border-radius: 50%;
+    animation: spin 0.5s linear infinite;
+    vertical-align: middle;
+    margin-left: 6px;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* ── PERF LOG PANEL ── */
+  #log-panel {
+    position: fixed;
+    bottom: 0; left: 0; right: 0;
+    height: 180px;
+    background: #02020e;
+    border-top: 1px solid #0d0d2a;
+    font-family: 'JetBrains Mono', 'Fira Code', 'Consolas', monospace;
+    font-size: 11px;
+    line-height: 1.6;
+    overflow-y: auto;
+    padding: 6px 12px 8px;
+    display: none;
+    z-index: 150;
+  }
+  #log-panel.open { display: block; }
+
+  /* Push bands up when log is open */
+  body.log-open #bands { height: calc(100dvh - 180px); }
+
+  .log-row {
+    display: flex;
+    gap: 10px;
+    white-space: nowrap;
+    overflow: hidden;
+  }
+  .log-ts   { color: #414868; flex-shrink: 0; }
+  .log-dir  { flex-shrink: 0; }
+  .log-lang { width: 24px; flex-shrink: 0; font-weight: 700; }
+  .log-msg  { color: #c0caf5; overflow: hidden; text-overflow: ellipsis; flex: 1; }
+  .log-ms   { color: #414868; flex-shrink: 0; text-align: right; min-width: 60px; }
+
+  .log-trigger  .log-dir { color: #7aa2f7; }  /* → blue */
+  .log-first    .log-dir { color: #e0af68; }  /* ↓ yellow — first chunk */
+  .log-done     .log-dir { color: #9ece6a; }  /* ✓ green  — complete */
+  .log-abort    .log-dir { color: #f7768e; }  /* ✗ red    — aborted */
+  .log-replace  .log-dir { color: #bb9af7; }  /* ⇄ purple — display replaced */
+
+  .log-lang.en { color: #bb9af7; }
+  .log-lang.nl { color: #ff9e64; }
+  .log-lang.de { color: #9ece6a; }
+  .log-lang.fr { color: #f7768e; }
+
+  /* ── SCROLLBARS ── */
+  ::-webkit-scrollbar { width: 3px; }
+  ::-webkit-scrollbar-thumb { background: #222; border-radius: 3px; }
+</style>
+</head>
+<body>
+
+<!-- STATUS DOT -->
+<div id="status-dot" title=""></div>
+
+<!-- MAIN BANDS CONTAINER -->
+<div id="bands">
+  <!-- Input band (RU) — always first -->
+  <div class="band" id="input-band">
+    <div class="band-label">RU</div>
+    <div class="band-content">
+      <textarea
+        id="user-input"
+        placeholder="начните печатать..."
+        rows="1"
+        spellcheck="false"
+        autocomplete="off"
+      ></textarea>
+    </div>
+  </div>
+  <!-- Translation bands injected by JS -->
+</div>
+
+<!-- ENTER HINT -->
+<div id="enter-hint">Enter → в историю &nbsp; Shift+Enter → перенос</div>
+
+<!-- FLOATING CONTROLS -->
+<div id="controls">
+  <button class="ctrl-btn" id="speech-ctrl-btn" onclick="openSpeech()" title="Речь собеседника">🎤</button>
+  <button class="ctrl-btn" onclick="openHistory()" title="История">📋</button>
+  <button class="ctrl-btn" id="log-btn" onclick="toggleLog()" title="Лог производительности">⏱</button>
+  <button class="ctrl-btn" onclick="openSettings()" title="Настройки">⚙️</button>
+</div>
+
+<!-- PERF LOG PANEL -->
+<div id="log-panel">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;padding-bottom:4px;border-bottom:1px solid #0d0d2a">
+    <span style="color:#414868;font-size:10px;letter-spacing:1px;text-transform:uppercase">performance log</span>
+    <button onclick="clearLog()" style="background:none;border:none;color:#414868;cursor:pointer;font-family:inherit;font-size:10px">clear</button>
+  </div>
+  <div id="log-rows"></div>
+</div>
+
+<!-- ── SETTINGS OVERLAY ── -->
+<div class="overlay hidden" id="settings-overlay" onclick="closeIfBackdrop(event,'settings-overlay')">
+  <div class="overlay-panel" style="position:relative">
+    <button class="close-btn" onclick="closeOverlay('settings-overlay')">×</button>
+    <div class="overlay-title">Языки перевода</div>
+    <div class="lang-grid" id="lang-grid"></div>
+    <div class="overlay-title" style="margin-top:4px">Порядок полос</div>
+    <div id="lang-order-list" style="display:flex;flex-direction:column;gap:6px;font-size:13px;color:#666">
+      Перетащите языки для изменения порядка
+    </div>
+    <hr style="border-color:#1e1e1e">
+    <div style="font-size:12px;color:#444" id="model-status-text"></div>
+  </div>
+</div>
+
+<!-- ── SPEECH OVERLAY ── -->
+<div class="overlay hidden" id="speech-overlay" onclick="closeIfBackdrop(event,'speech-overlay')">
+  <div class="overlay-panel" style="position:relative">
+    <button class="close-btn" onclick="closeSpeechOverlay()">×</button>
+    <div class="overlay-title">Речь собеседника</div>
+
+    <div class="speech-controls">
+      <button class="big-mic-btn" id="big-mic-btn" onclick="toggleSpeech()">🎤</button>
+      <select class="speech-lang-sel" id="speech-lang">
+        <option value="en-US">🇬🇧 English</option>
+        <option value="nl-NL">🇳🇱 Nederlands</option>
+        <option value="de-DE">🇩🇪 Deutsch</option>
+        <option value="fr-FR">🇫🇷 Français</option>
+        <option value="es-ES">🇪🇸 Español</option>
+        <option value="pl-PL">🇵🇱 Polski</option>
+        <option value="it-IT">🇮🇹 Italiano</option>
+        <option value="zh-CN">🇨🇳 中文</option>
+      </select>
+    </div>
+
+    <div class="transcript-box" id="partner-transcript">
+      Нажмите 🎤 и собеседник говорит...
+    </div>
+
+    <div class="summary-box" id="partner-summary">
+      <div class="summary-label">🇷🇺 Кратко</div>
+      <div id="summary-text"></div>
+    </div>
+
+    <div class="action-row">
+      <button class="btn btn-primary" id="add-to-hist-btn" onclick="addPartnerToHistory()" disabled>
+        В историю
+      </button>
+      <button class="btn btn-ghost" onclick="clearPartner()">Очистить</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── HISTORY OVERLAY ── -->
+<div class="overlay hidden" id="history-overlay" onclick="closeIfBackdrop(event,'history-overlay')">
+  <div class="overlay-panel" style="position:relative;min-height:200px">
+    <button class="close-btn" onclick="closeOverlay('history-overlay')">×</button>
+    <div class="overlay-title">История диалога</div>
+    <div id="history-list" style="display:flex;flex-direction:column"></div>
+    <button class="btn btn-danger" onclick="clearHistory()" style="margin-top:8px">Очистить историю</button>
+  </div>
+</div>
+
+<script>
+// ─────────────────────────────────────────────────────────
+// CONFIG
+// ─────────────────────────────────────────────────────────
+const LANGS = {
+  en: { name: 'English',    flag: '🇬🇧' },
+  nl: { name: 'Nederlands', flag: '🇳🇱' },
+  de: { name: 'Deutsch',    flag: '🇩🇪' },
+  fr: { name: 'Français',   flag: '🇫🇷' },
+  es: { name: 'Español',    flag: '🇪🇸' },
+  pl: { name: 'Polski',     flag: '🇵🇱' },
+  it: { name: 'Italiano',   flag: '🇮🇹' },
+};
+
+let activeLangs  = JSON.parse(localStorage.getItem('activeLangs')  || '["nl","en"]');
+let dialogHistory = JSON.parse(localStorage.getItem('dialogHistory') || '[]');
+
+let debounceTimer  = null;
+let lastInputLen   = 0;
+
+// Per-language incremental state
+// Each lang: { committedRU, committedTR, ctrl }
+let inc = {};
+
+function getInc(lang) {
+  if (!inc[lang]) inc[lang] = { committedRU: '', committedTR: '', ctrl: null };
+  return inc[lang];
+}
+
+function resetInc() {
+  // Abort any pending, reset state for all langs
+  for (const s of Object.values(inc)) {
+    if (s.ctrl) { s.ctrl.abort(); s.ctrl = null; }
+  }
+  inc = {};
+}
+
+// kept for history commit compatibility
+let lastTranslations = {};
+
+let isRecording      = false;
+let recognition      = null;
+let partnerFinalText = '';
+let partnerSummary   = '';
+
+// ─────────────────────────────────────────────────────────
+// INIT
+// ─────────────────────────────────────────────────────────
+function init() {
+  rebuildBands();
+  updateFontSize();
+  buildLangGrid();
+  checkStatus();
+  setInterval(checkStatus, 10000);
+
+  const inp = document.getElementById('user-input');
+  inp.addEventListener('input',   onInput);
+  inp.addEventListener('keydown', onKeyDown);
+
+  if (!('SpeechRecognition' in window || 'webkitSpeechRecognition' in window)) {
+    document.getElementById('speech-ctrl-btn').style.opacity = '0.3';
+    document.getElementById('speech-ctrl-btn').title = 'Chrome/Edge only';
+  }
+}
+
+// ─────────────────────────────────────────────────────────
+// STATUS
+// ─────────────────────────────────────────────────────────
+async function checkStatus() {
+  try {
+    const r = await fetch('/status');
+    const d = await r.json();
+    const dot = document.getElementById('status-dot');
+    const txt = document.getElementById('model-status-text');
+    if (d.ready) {
+      dot.className = 'ok';
+      dot.title = d.model + ' — готов';
+      if (txt) txt.textContent = '● ' + d.model;
+    } else {
+      dot.className = '';
+      dot.title = d.ollama ? 'Модель загружается...' : 'Ollama не запущен';
+    }
+  } catch { /* ignore */ }
+}
+
+// ─────────────────────────────────────────────────────────
+// BANDS
+// ─────────────────────────────────────────────────────────
+function rebuildBands() {
+  // Remove old translation bands (keep input-band)
+  document.querySelectorAll('.band.tr-band').forEach(b => b.remove());
+
+  const container = document.getElementById('bands');
+  for (const lang of activeLangs) {
+    const band = document.createElement('div');
+    band.className = 'band tr-band';
+    band.id = 'band-' + lang;
+    band.innerHTML = `
+      <div class="band-label">${lang.toUpperCase()}</div>
+      <div class="band-content">
+        <div class="band-text" id="tr-${lang}">
+          ${lastTranslations[lang]
+            ? `<span style="opacity:0.3">${esc(lastTranslations[lang])}</span>`
+            : ''}
+        </div>
+      </div>`;
+    container.appendChild(band);
+  }
+  updateFontSize();
+}
+
+function updateFontSize() {
+  const total  = 1 + activeLangs.length;
+  const vhEach = 100 / total;
+  // font-size in px: fits ~2 lines in the band
+  // rough: band height ≈ vhEach vh, font ≈ vhEach * 0.28 vh, capped
+  const size = Math.max(14, Math.min(32, Math.floor(window.innerHeight * (vhEach / 100) * 0.28)));
+  document.documentElement.style.setProperty('--band-font-size', size + 'px');
+}
+
+window.addEventListener('resize', updateFontSize);
+
+// ─────────────────────────────────────────────────────────
+// LANGUAGE GRID (settings)
+// ─────────────────────────────────────────────────────────
+function buildLangGrid() {
+  const grid = document.getElementById('lang-grid');
+  grid.innerHTML = '';
+  for (const [code, info] of Object.entries(LANGS)) {
+    const btn = document.createElement('button');
+    btn.className = 'lang-toggle-btn' + (activeLangs.includes(code) ? ' on' : '');
+    btn.textContent = info.flag + ' ' + code.toUpperCase();
+    btn.onclick = () => toggleLang(code);
+    grid.appendChild(btn);
+  }
+}
+
+function toggleLang(code) {
+  if (activeLangs.includes(code)) {
+    if (activeLangs.length === 1) return;
+    activeLangs = activeLangs.filter(l => l !== code);
+  } else {
+    activeLangs.push(code);
+  }
+  localStorage.setItem('activeLangs', JSON.stringify(activeLangs));
+  buildLangGrid();
+  rebuildBands();
+
+  const text = document.getElementById('user-input').value.trim();
+  if (text) triggerTranslation(text);
+}
+
+// ─────────────────────────────────────────────────────────
+// INPUT
+// ─────────────────────────────────────────────────────────
+function onInput() {
+  const raw  = document.getElementById('user-input').value;
+  const text = raw.trim();
+  const hint = document.getElementById('enter-hint');
+  hint.className = text ? 'visible' : '';
+
+  clearTimeout(debounceTimer);
+
+  if (!text) {
+    for (const lang of activeLangs) {
+      const el = document.getElementById('tr-' + lang);
+      if (el) { el.textContent = ''; el.classList.remove('dimmed'); }
+    }
+    resetInc();
+    lastTranslations = {};
+    return;
+  }
+
+  const last = raw[raw.length - 1] ?? '';
+  const atBoundary = last === ' ' || /[.!?,;:\-]/.test(last);
+  const isDeleting = text.length < lastInputLen;
+  lastInputLen = text.length;
+
+  if (atBoundary && !isDeleting) {
+    // Word just completed → translate immediately
+    clearTimeout(debounceTimer);
+    for (const lang of activeLangs) translateDelta(lang, text);
+  } else {
+    // Mid-word or deletion → wait before translating
+    // Deletion gets longer delay: user is rewriting a word, wait until stable
+    const delay = isDeleting ? 1500 : 800;
+    debounceTimer = setTimeout(() => {
+      for (const lang of activeLangs) translateDelta(lang, text);
+    }, delay);
+  }
+}
+
+function onKeyDown(e) {
+  if (e.key === 'Enter' && !e.shiftKey) {
+    e.preventDefault();
+    commitToHistory();
+  }
+}
+
+// ─────────────────────────────────────────────────────────
+// TRANSLATION  (full sentence, but never erase visually)
+// ─────────────────────────────────────────────────────────
+
+async function translateDelta(lang, fullText) {
+  const el = document.getElementById('tr-' + lang);
+  if (!el) return;
+
+  const s  = getInc(lang);
+  const t0 = performance.now();
+
+  if (s.ctrl) {
+    s.ctrl.abort();
+    s.ctrl = null;
+    addLog('abort', lang, '← cancelled', null);
+  }
+
+  const ctrl = new AbortController();
+  s.ctrl = ctrl;
+
+  addLog('trigger', lang, fullText.slice(0, 35) + (fullText.length > 35 ? '…' : ''), null);
+
+  // Show previous complete translation + spinner — never blank, never partial words
+  const prev = s.committedTR || '';
+  el.innerHTML = (prev ? esc(prev) + ' ' : '') + '<span class="spin"></span>';
+  el.classList.remove('dimmed');
+
+  let result    = '';
+  let gotFirst  = false;
+
+  try {
+    const resp = await fetch('/translate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: fullText, target_lang: lang }),
+      signal: ctrl.signal,
+    });
+
+    const reader  = resp.body.getReader();
+    const decoder = new TextDecoder();
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      result += decoder.decode(value, { stream: true });
+      if (!gotFirst) {
+        addLog('first', lang, 'first chunk', Math.round(performance.now() - t0));
+        gotFirst = true;
+      }
+      // No mid-stream display — accumulate silently to avoid partial-word flicker
+    }
+
+    // Atomic switch: show only the complete, clean translation
+    el.textContent = result;
+    s.committedTR  = result;
+    s.committedRU  = fullText;
+    lastTranslations[lang] = result;
+    s.ctrl = null;
+    addLog('done', lang, result.slice(0, 35) + (result.length > 35 ? '…' : ''), Math.round(performance.now() - t0));
+
+  } catch (e) {
+    el.textContent = prev;  // restore previous on abort
+    s.ctrl = null;
+    if (e.name !== 'AbortError') {
+      addLog('abort', lang, 'error: ' + e.message, Math.round(performance.now() - t0));
+    }
+  }
+}
+
+// ─────────────────────────────────────────────────────────
+// COMMIT TO HISTORY (Enter)
+// ─────────────────────────────────────────────────────────
+async function commitToHistory() {
+  const inp  = document.getElementById('user-input');
+  const text = inp.value.trim();
+  if (!text) return;
+
+  clearTimeout(debounceTimer);
+  resetInc();
+
+  // Collect whatever translations we have accumulated
+  const translations = { ...lastTranslations };
+
+  // Save
+  const msg = {
+    id: Date.now(),
+    time: new Date().toLocaleTimeString('ru', { hour: '2-digit', minute: '2-digit' }),
+    type: 'user',
+    original: text,
+    translations,
+  };
+  dialogHistory.push(msg);
+  localStorage.setItem('dialogHistory', JSON.stringify(dialogHistory));
+
+  // Clear
+  inp.value = '';
+  lastTranslations = {};
+  resetInc();
+  for (const lang of activeLangs) {
+    const el = document.getElementById('tr-' + lang);
+    if (el) el.textContent = '';
+  }
+  document.getElementById('enter-hint').className = '';
+}
+
+// ─────────────────────────────────────────────────────────
+// SPEECH
+// ─────────────────────────────────────────────────────────
+function openSpeech() {
+  document.getElementById('speech-overlay').classList.remove('hidden');
+}
+
+function closeSpeechOverlay() {
+  if (isRecording) stopSpeech();
+  closeOverlay('speech-overlay');
+}
+
+function toggleSpeech() {
+  isRecording ? stopSpeech() : startSpeech();
+}
+
+function startSpeech() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) return;
+
+  const lang = document.getElementById('speech-lang').value;
+  recognition = new SR();
+  recognition.lang = lang;
+  recognition.continuous = true;
+  recognition.interimResults = true;
+
+  const box = document.getElementById('partner-transcript');
+  const btn = document.getElementById('big-mic-btn');
+  const cBtn = document.getElementById('speech-ctrl-btn');
+  partnerFinalText = '';
+
+  recognition.onstart = () => {
+    isRecording = true;
+    btn.classList.add('recording'); btn.textContent = '⏹';
+    cBtn.classList.add('recording');
+    box.textContent = '';
+    box.classList.add('active');
+    document.getElementById('partner-summary').classList.remove('visible');
+    document.getElementById('add-to-hist-btn').disabled = true;
+  };
+
+  recognition.onresult = e => {
+    let interim = '', final = '';
+    for (let i = e.resultIndex; i < e.results.length; i++) {
+      const t = e.results[i][0].transcript;
+      if (e.results[i].isFinal) final += t + ' ';
+      else interim += t;
+    }
+    if (final) partnerFinalText += final;
+    box.innerHTML =
+      (partnerFinalText ? esc(partnerFinalText) : '') +
+      (interim ? `<span class="interim">${esc(interim)}</span>` : '');
+  };
+
+  recognition.onerror = e => {
+    if (e.error !== 'aborted') box.textContent = 'Ошибка: ' + e.error;
+    stopSpeech();
+  };
+
+  recognition.onend = () => { if (isRecording) try { recognition.start(); } catch {} };
+  recognition.start();
+}
+
+function stopSpeech() {
+  isRecording = false;
+  const btn  = document.getElementById('big-mic-btn');
+  const cBtn = document.getElementById('speech-ctrl-btn');
+  btn.classList.remove('recording');  btn.textContent = '🎤';
+  cBtn.classList.remove('recording');
+  document.getElementById('partner-transcript').classList.remove('active');
+  if (recognition) { recognition.onend = null; try { recognition.stop(); } catch {} }
+
+  const text = partnerFinalText.trim();
+  if (text) requestSummary(text);
+}
+
+async function requestSummary(text) {
+  const box  = document.getElementById('partner-summary');
+  const txt  = document.getElementById('summary-text');
+  box.classList.add('visible');
+  txt.innerHTML = '<span class="spin"></span>';
+
+  let result = '', firstChunk = true;
+  try {
+    const resp = await fetch('/summarize', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text }),
+    });
+    const reader  = resp.body.getReader();
+    const decoder = new TextDecoder();
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      const chunk = decoder.decode(value, { stream: true });
+      if (firstChunk) { txt.textContent = ''; firstChunk = false; }
+      result += chunk;
+      txt.textContent = result;
+    }
+    partnerSummary = result;
+    document.getElementById('add-to-hist-btn').disabled = false;
+  } catch {
+    txt.textContent = 'ошибка';
+  }
+}
+
+function addPartnerToHistory() {
+  const text = partnerFinalText.trim();
+  if (!text) return;
+  const msg = {
+    id: Date.now(),
+    time: new Date().toLocaleTimeString('ru', { hour: '2-digit', minute: '2-digit' }),
+    type: 'partner',
+    original: text,
+    translations: { ru: partnerSummary },
+  };
+  dialogHistory.push(msg);
+  localStorage.setItem('dialogHistory', JSON.stringify(dialogHistory));
+  clearPartner();
+}
+
+function clearPartner() {
+  partnerFinalText = '';
+  partnerSummary   = '';
+  document.getElementById('partner-transcript').textContent = 'Нажмите 🎤 и собеседник говорит...';
+  document.getElementById('partner-transcript').classList.remove('active');
+  document.getElementById('partner-summary').classList.remove('visible');
+  document.getElementById('summary-text').textContent = '';
+  document.getElementById('add-to-hist-btn').disabled = true;
+}
+
+// ─────────────────────────────────────────────────────────
+// HISTORY
+// ─────────────────────────────────────────────────────────
+function openHistory() {
+  renderHistoryList();
+  document.getElementById('history-overlay').classList.remove('hidden');
+}
+
+function renderHistoryList() {
+  const list = document.getElementById('history-list');
+  list.innerHTML = '';
+  if (!dialogHistory.length) {
+    list.innerHTML = '<div style="color:#333;font-size:13px;text-align:center;padding:20px">Пусто</div>';
+    return;
+  }
+  for (const msg of [...dialogHistory].reverse()) {
+    const who = msg.type === 'user' ? 'Вы' : 'Собеседник';
+    const trs = Object.entries(msg.translations || {})
+      .filter(([, v]) => v)
+      .map(([l, t]) => `<div class="hist-tr"><span class="hist-badge">${l.toUpperCase()}</span>${esc(t)}</div>`)
+      .join('');
+    const item = document.createElement('div');
+    item.className = 'hist-item';
+    item.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:baseline">
+        <span class="hist-who">${who}</span>
+        <span class="hist-time">${msg.time}</span>
+      </div>
+      <div class="hist-original">${esc(msg.original)}</div>
+      ${trs}`;
+    list.appendChild(item);
+  }
+}
+
+function clearHistory() {
+  if (!confirm('Очистить историю?')) return;
+  dialogHistory = [];
+  localStorage.removeItem('dialogHistory');
+  renderHistoryList();
+}
+
+// ─────────────────────────────────────────────────────────
+// OVERLAYS
+// ─────────────────────────────────────────────────────────
+function openSettings() {
+  document.getElementById('settings-overlay').classList.remove('hidden');
+}
+
+function closeOverlay(id) {
+  document.getElementById(id).classList.add('hidden');
+}
+
+function closeIfBackdrop(e, id) {
+  if (e.target === document.getElementById(id)) closeOverlay(id);
+}
+
+// ─────────────────────────────────────────────────────────
+// PERF LOG
+// ─────────────────────────────────────────────────────────
+let logOpen = false;
+
+function toggleLog() {
+  logOpen = !logOpen;
+  document.getElementById('log-panel').classList.toggle('open', logOpen);
+  document.body.classList.toggle('log-open', logOpen);
+  document.getElementById('log-btn').classList.toggle('active', logOpen);
+}
+
+function clearLog() {
+  document.getElementById('log-rows').innerHTML = '';
+}
+
+const LOG_ICONS = { trigger: '→', first: '↓', done: '✓', abort: '✗', replace: '⇄' };
+
+function addLog(type, lang, msg, ms) {
+  // Always ship to server (I can read these)
+  fetch('/log', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ type, lang, msg, ms }),
+  }).catch(() => {});
+
+  // Also render in UI panel if open
+  if (!logOpen) return;
+  const rows = document.getElementById('log-rows');
+  const row  = document.createElement('div');
+  row.className = 'log-row log-' + type;
+  const now = new Date();
+  const ts  = now.getHours().toString().padStart(2,'0') + ':' +
+              now.getMinutes().toString().padStart(2,'0') + ':' +
+              now.getSeconds().toString().padStart(2,'0') + '.' +
+              now.getMilliseconds().toString().padStart(3,'0');
+  row.innerHTML =
+    `<span class="log-ts">${ts}</span>` +
+    `<span class="log-dir">${LOG_ICONS[type] || '·'}</span>` +
+    `<span class="log-lang ${lang}">${lang.toUpperCase()}</span>` +
+    `<span class="log-msg">${esc(msg)}</span>` +
+    `<span class="log-ms">${ms != null ? ms + 'ms' : ''}</span>`;
+  rows.appendChild(row);
+  rows.scrollTop = rows.scrollHeight;
+}
+
+// ─────────────────────────────────────────────────────────
+// UTILS
+// ─────────────────────────────────────────────────────────
+function esc(s) {
+  return String(s)
+    .replace(/&/g,'&amp;').replace(/</g,'&lt;')
+    .replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+// ─────────────────────────────────────────────────────────
+init();
+</script>
+</body>
+</html>
