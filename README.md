@@ -1,3 +1,5 @@
+![translAI](./assets/banner.svg)
+
 # TranslAI 🌐
 
 Real-time streaming translator powered by local LLM via Ollama.
